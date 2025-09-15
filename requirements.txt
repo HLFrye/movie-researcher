@@ -1,0 +1,6 @@
+chainlit
+openai
+toml
+pydantic
+instructor
+beautifulsoup4
