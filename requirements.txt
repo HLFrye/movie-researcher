@@ -4,3 +4,5 @@ toml
 pydantic
 instructor
 beautifulsoup4
+feedparser
+pandas

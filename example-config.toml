@@ -10,3 +10,9 @@ api-key = "REPLACE_ME_WITH_YOUR_OMDB_KEY"
 
 [TMDB]
 api-key = "REPLACE_ME_WITH_YOUR_TMDB_KEY"
+
+[History]
+history_url = "some_url"
+
+[Podcast]
+rss_url = "some_url"

@@ -4,6 +4,10 @@ from utils.config import load_config
 from llm.openai import OpenAIClient 
 from ratings.omdb_interface import OmdbInterface
 from streaming.tmdb_interface import TmdbInterface
+from movie_history.podcast_history import fetch_podcast_history
+from movie_history.james_history import fetch_james_history
+from models.recommendation_models import Recommendations
+import asyncio
 
 logger = logging.getLogger(__name__)
 config = load_config()
@@ -34,14 +38,32 @@ async def simple_ui(message: cl.Message):
         case "recommendation":
             logger.info("Classified as recommendation.")
             recommendations = await client.generate_recommendations(histories[user_id])
-            scored_recommendations = await omdb.score_recommendations(recommendations)
+            logger.info(f"Initial recommendations: {recommendations}")
+            excluded_movie_results = await asyncio.gather(
+                fetch_podcast_history(config),
+                fetch_james_history(config),
+            )
+            excluded_movies = [movie for sublist in excluded_movie_results for movie in sublist]
+            unseen_movies = [rec for rec in recommendations.movies if (rec.title, rec.year) not in excluded_movies]
+
+            scored_recommendations = await omdb.score_recommendations(Recommendations(movies=unseen_movies))
             streaming_recommendations = await tmdb.find_streaming_services(scored_recommendations)
             combined_recs = zip(scored_recommendations.movies, streaming_recommendations.movies)
+
+            filtered_combined_recs = [
+                (rec, streaming)
+                for rec, streaming in combined_recs
+                if (
+                    (rec.critic_score or 1) < 80
+                    and (rec.audience_score or 1) < 80
+                    and len((streaming.streaming_platforms or [])) > 0
+                )
+            ]
             
             response = "Here are some movie recommendations:\n"
             response += "| Title | Year | Rationale | Critic Score | Audience Score | Streaming Platforms |\n"
             response += "|-------|------|-----------|--------------|----------------|---------------------|\n"
-            for rec, streaming in combined_recs:
+            for rec, streaming in filtered_combined_recs:
                 streaming_platforms = ', '.join(streaming.streaming_platforms) if hasattr(streaming, 'streaming_platforms') and streaming.streaming_platforms else 'N/A'
                 response += f"| {rec.title} | {rec.year} | {rec.rationale} | {rec.critic_score if rec.critic_score is not None else 'N/A'} | {rec.audience_score if rec.audience_score is not None else 'N/A'} | {streaming_platforms} |\n"
 
