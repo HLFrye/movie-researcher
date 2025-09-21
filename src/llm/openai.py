@@ -42,6 +42,17 @@ class OpenAIClient(LLMClient):
         resp = await self.chat_client.chat.completions.create(model=self.chat_model, messages=history)
         return resp.choices[0].message.content
 
+    async def chat_response_stream(self, history: List[Dict]):
+        async with cl.Step(name="Generate Chat Response", type="llm"):
+            resp = await self.chat_client.chat.completions.create(
+                model=self.chat_model,
+                messages=history,
+                stream=True
+            )
+            async for part in resp:
+                if token := part.choices[0].delta.content or "":
+                    yield token
+
     async def generate_recommendations(self, history: List[Dict]) -> Recommendations:
         async with cl.Step(name="Generate Movie Recommendations", type="llm"):
             recommender_system_prompt = """

@@ -4,6 +4,8 @@ from bs4 import BeautifulSoup
 import logging
 import chainlit
 import aiohttp
+import re
+
 logger = logging.getLogger(__name__)
 
 @chainlit.step(name="Fetch Podcast Movie History", type="api")
@@ -31,7 +33,9 @@ async def fetch_podcast_history(config):
             continue
 
         entry_movies = try_or_none(get_movies_and_year, entry) or \
-            try_or_none(get_movie_and_year_from_early_episodes, entry)
+            try_or_none(get_movie_and_year_from_early_episodes, entry) or \
+            try_or_none(get_other_movies_and_year, entry) or \
+            try_or_none(get_regex_only_history, entry)
 
         if entry_movies is None:
             logger.info(f"Could not extract movies from entry: {entry.title}")
@@ -43,7 +47,10 @@ async def fetch_podcast_history(config):
 
 def try_or_none(func, *args):
     try:
-        return func(*args)
+        res = func(*args)
+        if len(res) == 0:
+            return None
+        return res
     except Exception:
         # logger.info(f"Error in try_or_none, running {func} with args {args}")
         return None
@@ -68,3 +75,19 @@ def get_movies_and_year(entry):
         else:
             output.append((filtered[0].get_text().strip(), int(filtered[1].strip()[1:-1])))
     return output    
+
+def get_other_movies_and_year(entry):
+    html_snippet = entry.content[0].value
+    soup = BeautifulSoup(html_snippet, "html.parser")
+    movies = [x.get_text().strip() for x in soup.contents[1].contents if "<em>" in str(x)]    
+    years = [int(x.get_text().strip()[1:-1]) for x in soup.contents[1].contents if re.match(r"\s+\(\d{4}\)", str(x))]
+    movieyears = zip(movies, years)
+    return list(movieyears)
+
+def get_regex_only_history(entry):
+    html_snippet = entry.content[0].value
+    soup = BeautifulSoup(html_snippet, "html.parser")
+    soup.contents[1].contents
+    matches = map(lambda x: re.match(r"^(Episode.*:\s+)?(.*)\((\d{4})\)", x.get_text()), soup.contents[1].contents)
+    filtered = filter(lambda x: x is not None, matches)
+    return [(x.group(2), int(x.group(3))) for x in filtered]

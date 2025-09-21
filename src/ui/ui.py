@@ -33,6 +33,7 @@ async def simple_ui(message: cl.Message):
     histories[user_id].append({"role": "user", "content": message.content})
     # Classify intent
     classification = await client.classify_intent(histories[user_id])
+    msg = None
 
     match classification:
         case "recommendation":
@@ -61,17 +62,22 @@ async def simple_ui(message: cl.Message):
             ]
             
             response = "Here are some movie recommendations:\n"
-            response += "| Title | Year | Rationale | Critic Score | Audience Score | Streaming Platforms |\n"
-            response += "|-------|------|-----------|--------------|----------------|---------------------|\n"
-            for rec, streaming in filtered_combined_recs:
+            response += "| # | Title | Year | Rationale | Critic Score | Audience Score | Streaming Platforms |\n"
+            response += "|---|-------|------|-----------|--------------|----------------|---------------------|\n"
+            for i, (rec, streaming) in enumerate(filtered_combined_recs, start=1):
                 streaming_platforms = ', '.join(streaming.streaming_platforms) if hasattr(streaming, 'streaming_platforms') and streaming.streaming_platforms else 'N/A'
-                response += f"| {rec.title} | {rec.year} | {rec.rationale} | {rec.critic_score if rec.critic_score is not None else 'N/A'} | {rec.audience_score if rec.audience_score is not None else 'N/A'} | {streaming_platforms} |\n"
+                response += f"| {i} | {rec.title} | {rec.year} | {rec.rationale} | {rec.critic_score if rec.critic_score is not None else 'N/A'} | {rec.audience_score if rec.audience_score is not None else 'N/A'} | {streaming_platforms} |\n"
 
             responder = "tool"
             logger.info(f"Generated recommendations: {response}")
         case "conversation":
             logger.info("Classified as conversation.")
-            response = await client.chat_response(histories[user_id])
+            msg = cl.Message(content="")
+            await msg.send()
+            stream = client.chat_response_stream(histories[user_id])
+            async for token in stream:
+                await msg.stream_token(token)
+            response = msg.content
             responder = "assistant"
         case _:
             response = "Sorry, I didn't understand your request."
@@ -82,4 +88,7 @@ async def simple_ui(message: cl.Message):
     # Add assistant response to history    
     histories[user_id].append({"role": responder, "content": response})
     logger.info(f"Response sent: {response}")
-    await cl.Message(content=response).send()
+    if msg is not None:
+        await msg.update(content=response)
+    else:
+        await cl.Message(content=response).send()
