@@ -7,6 +7,7 @@ class Movie(BaseModel):
     rationale: str
 
 class Recommendations(BaseModel):
+    requested_num_recommendations: int
     movies: List[Movie]
 
 class ScoredMovie(Movie):
